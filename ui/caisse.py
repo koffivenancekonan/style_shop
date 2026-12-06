@@ -1,8 +1,8 @@
 """Module 2 : caisse (ventes), optimisée pour la vitesse. Administrateur et gestionnaire."""
 from datetime import datetime
 from pathlib import Path
-from PySide6.QtCore import QEvent, QTimer, QUrl, Qt
-from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtCore import QEasingCurve, QEvent, QTimer, QUrl, Qt, QVariantAnimation
+from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QDialog, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                QPushButton, QSpinBox, QVBoxLayout, QWidget)
@@ -10,6 +10,7 @@ from database.connexion import ErreurBaseDeDonnees
 from services import articles, recu as recu_pdf, ventes
 from services.auth import AccesRefuse
 from services.panier import ErreurPanier, Panier
+from ui.animations import BoutonAnime, CocheAnimee, animations_actives, animer_valeur
 from ui.icons import icone
 from ui.tables import NumItem, alerte_stock, creer_table, texte
 from ui.theme import jetons
@@ -18,7 +19,7 @@ from utils.format import format_fcfa, nombre
 
 
 def _bouton_icone(nom_icone: str, nom_acc: str, info: str) -> QPushButton:
-    b = QPushButton()
+    b = BoutonAnime()
     b.setIcon(icone(nom_icone, jetons()["texte"], 20))
     b.setMinimumSize(44, 44)  # zone cliquable minimale
     b.setCursor(Qt.PointingHandCursor)
@@ -34,6 +35,9 @@ class LigneWidget(QWidget):
         self.setObjectName("ligne")
         self.setStyleSheet("#ligne { background: transparent; }")
         a = ligne["article"]
+        self._prix = a["prix_vente"]
+        self._qte_val = ligne["qte"]
+        self._flash = None
         v = QVBoxLayout(self)
         v.setContentsMargins(8, 8, 8, 8)
         v.setSpacing(8)
@@ -50,10 +54,12 @@ class LigneWidget(QWidget):
         b_moins = _bouton_icone("moins", f"Diminuer la quantité de {a['nom']}", "Diminuer la quantité")
         qte = QLabel(str(ligne["qte"]))
         qte.setAlignment(Qt.AlignCenter)
-        qte.setMinimumWidth(32)
-        qte.setStyleSheet("font-weight: 700; font-size: 17px;")
+        qte.setMinimumWidth(44)
+        self.qte = qte
+        self._style_qte(None, 0.0)
         b_plus = _bouton_icone("plus", f"Augmenter la quantité de {a['nom']}", "Augmenter la quantité")
         sous = QLabel(format_fcfa(ligne["qte"] * a["prix_vente"]))
+        self.sous = sous
         sous.setStyleSheet("font-weight: 700;")
         sous.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         b_ret = _bouton_icone("supprimer", f"Retirer {a['nom']} du panier", "Retirer la ligne (touche Suppr)")
@@ -66,6 +72,44 @@ class LigneWidget(QWidget):
         bas.addWidget(b_ret)
         v.addLayout(bas)
 
+    def _style_qte(self, couleur, p: float) -> None:
+        """Style de la quantité et de la ligne ; p = intensité du clignotement (0 : repos)."""
+        if couleur is None or p <= 0:
+            self.qte.setStyleSheet("font-weight: 700; font-size: 17px;")
+            self.setStyleSheet("#ligne { background: transparent; }")
+            return
+        rgb = f"{couleur.red()},{couleur.green()},{couleur.blue()}"
+        self.qte.setStyleSheet("font-weight: 700; font-size: 17px; border-radius: 8px; padding: 2px 6px; "
+                               f"background: rgba({rgb},{int(255 * 0.45 * p)});")
+        self.setStyleSheet(f"#ligne {{ background: rgba({rgb},{int(255 * 0.18 * p)}); border-radius: 8px; }}")
+
+    def clignoter(self, hausse: bool) -> None:
+        """Vert si la quantité augmente, rouge si elle diminue ; s'estompe en 800 ms."""
+        if self._flash is not None:
+            self._flash.stop()
+        if not animations_actives():
+            return
+        t = jetons()
+        couleur = QColor(t["succes"] if hausse else t["danger"])
+        a = QVariantAnimation(self)
+        a.setStartValue(1.0)
+        a.setEndValue(0.0)
+        a.setDuration(800)
+        a.setEasingCurve(QEasingCurve.OutQuad)
+        a.valueChanged.connect(lambda v: self._style_qte(couleur, float(v)))
+        a.finished.connect(lambda: self._style_qte(None, 0.0))
+        self._flash = a
+        a.start()
+
+    def maj(self, ligne) -> None:
+        """Met à jour la quantité et le sous-total sur place, avec clignotement si la quantité a changé."""
+        nouvelle, ancienne = ligne["qte"], self._qte_val
+        self.qte.setText(str(nouvelle))
+        self.sous.setText(format_fcfa(nouvelle * self._prix))
+        self._qte_val = nouvelle
+        if nouvelle != ancienne:
+            self.clignoter(nouvelle > ancienne)
+
 
 class DialogVenteReussie(QDialog):
     def __init__(self, parent, recu: dict):
@@ -77,6 +121,9 @@ class DialogVenteReussie(QDialog):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(32, 32, 32, 32)
         lay.setSpacing(12)
+        coche = CocheAnimee()
+        lay.addWidget(coche, 0, Qt.AlignHCenter)
+        QTimer.singleShot(150, coche.demarrer)
         ok = QLabel("Vente enregistrée avec succès")
         ok.setProperty("role", "titre")
         ok.setStyleSheet(f"color: {t['succes']};")
@@ -87,11 +134,11 @@ class DialogVenteReussie(QDialog):
         lay.addWidget(QLabel("Montant encaissé"))
         lay.addWidget(total)
         lay.addWidget(QLabel(f"{n} article{'s' if n > 1 else ''} vendu{'s' if n > 1 else ''}"))
-        b_recu = QPushButton("Imprimer / Enregistrer le reçu")
+        b_recu = BoutonAnime("Imprimer / Enregistrer le reçu")
         b_recu.setCursor(Qt.PointingHandCursor)
         b_recu.setAccessibleName("Imprimer ou enregistrer le reçu")
         b_recu.clicked.connect(self._recu)
-        b_new = QPushButton("Nouvelle vente")
+        b_new = BoutonAnime("Nouvelle vente")
         b_new.setProperty("role", "accent")
         b_new.setCursor(Qt.PointingHandCursor)
         b_new.setAccessibleName("Nouvelle vente")
@@ -121,6 +168,8 @@ class PageCaisse(QWidget):
         t = jetons()
         self.panier = Panier()
         self._cat = None
+        self._total_affiche = 0
+        self._widgets = {}
         root = QHBoxLayout(self)
         root.setContentsMargins(24, 24, 24, 24)
         root.setSpacing(16)
@@ -154,12 +203,16 @@ class PageCaisse(QWidget):
         self.qte.setRange(1, 999)
         self.qte.setButtonSymbols(QSpinBox.NoButtons)
         self.qte.setAlignment(Qt.AlignCenter)
-        self.qte.setMinimumSize(64, 44)
+        self.qte.setMinimumSize(96, 44)
         self.qte.setAccessibleName("Quantité à ajouter")
+        self._qte_prec = self.qte.value()
+        self._anim_qte = None
+        self._style_saisie_qte()
+        self.qte.valueChanged.connect(self._qte_a_change)
         self.b_plus = _bouton_icone("plus", "Augmenter la quantité à ajouter", "Augmenter la quantité")
         self.b_moins.clicked.connect(lambda: self.qte.setValue(self.qte.value() - 1))
         self.b_plus.clicked.connect(lambda: self.qte.setValue(self.qte.value() + 1))
-        self.b_ajout = QPushButton(" Ajouter au panier")
+        self.b_ajout = BoutonAnime(" Ajouter au panier")
         self.b_ajout.setIcon(icone("plus", t["texte_accent"], 20))
         self.b_ajout.setProperty("role", "accent")
         self.b_ajout.setMinimumHeight(44)
@@ -204,14 +257,14 @@ class PageCaisse(QWidget):
         self.lbl_total.setProperty("role", "total")
         self.lbl_total.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         d.addWidget(self.lbl_total)
-        self.b_valider = QPushButton("Valider la vente")
+        self.b_valider = BoutonAnime("Valider la vente")
         self.b_valider.setProperty("role", "accent")
         self.b_valider.setMinimumHeight(56)
         self.b_valider.setCursor(Qt.PointingHandCursor)
         self.b_valider.setAccessibleName("Valider la vente")
         self.b_valider.setToolTip("Valider la vente (Ctrl+Entrée)")
         self.b_valider.clicked.connect(self._valider)
-        self.b_vider = QPushButton("Vider le panier")
+        self.b_vider = BoutonAnime("Vider le panier")
         self.b_vider.setMinimumHeight(44)
         self.b_vider.setCursor(Qt.PointingHandCursor)
         self.b_vider.setAccessibleName("Vider le panier")
@@ -239,6 +292,36 @@ class PageCaisse(QWidget):
         self._raccourci(Qt.Key_Escape, self, self._echap, Qt.WidgetWithChildrenShortcut)
         self._message("")
         self._maj_panier()
+
+    def _style_saisie_qte(self, couleur=None, p: float = 0.0) -> None:
+        """Rend le chiffre de la quantité à ajouter lisible (le champ interne du QSpinBox héritait d'une
+        marge et d'une bordure qui ne lui laissaient presque aucune place) et gère son clignotement."""
+        t = jetons()
+        fond = "background: transparent;"
+        if couleur is not None and p > 0:
+            fond = f"background: rgba({couleur.red()},{couleur.green()},{couleur.blue()},{int(255 * 0.45 * p)});"
+        self.qte.lineEdit().setStyleSheet(
+            f"border: none; padding: 0; min-height: 0; border-radius: 8px; font-size: 22px; font-weight: 700; "
+            f"color: {t['texte']}; {fond}")
+
+    def _qte_a_change(self, valeur: int) -> None:
+        """Le chiffre clignote en vert quand il augmente, en rouge quand il diminue."""
+        hausse = valeur > self._qte_prec
+        self._qte_prec = valeur
+        if self._anim_qte is not None:
+            self._anim_qte.stop()
+        if not animations_actives():
+            return
+        couleur = QColor(jetons()["succes"] if hausse else jetons()["danger"])
+        a = QVariantAnimation(self)
+        a.setStartValue(1.0)
+        a.setEndValue(0.0)
+        a.setDuration(600)
+        a.setEasingCurve(QEasingCurve.OutQuad)
+        a.valueChanged.connect(lambda v: self._style_saisie_qte(couleur, float(v)))
+        a.finished.connect(lambda: self._style_saisie_qte())
+        self._anim_qte = a
+        a.start()
 
     def _raccourci(self, touche, parent, action, contexte):
         sc = QShortcut(QKeySequence(touche), parent)
@@ -268,7 +351,7 @@ class PageCaisse(QWidget):
         except ErreurBaseDeDonnees:
             cats = []
         for i, (libelle, valeur) in enumerate([("Toutes", None)] + [(c, c) for c in cats]):
-            b = QPushButton(libelle)
+            b = BoutonAnime(libelle)
             b.setProperty("chip", True)
             b.setCheckable(True)
             b.setChecked(valeur == self._cat)
@@ -342,23 +425,59 @@ class PageCaisse(QWidget):
             return
         self._message("")
         self.qte.setValue(1)
-        self._maj_panier()
+        self._maj_panier(a["id"])
         self.recherche.setFocus()
         self.recherche.selectAll()
 
-    def _maj_panier(self):
-        self.panier_ui.clear()
-        for l in self.panier.lignes():
-            id_ = l["article"]["id"]
-            it = QListWidgetItem()
-            it.setData(Qt.UserRole, id_)
-            w = LigneWidget(l, id_, lambda i: self._changer(i, -1), lambda i: self._changer(i, +1), self._retirer)
-            it.setSizeHint(w.sizeHint())
-            self.panier_ui.addItem(it)
-            self.panier_ui.setItemWidget(it, w)
+    def _creer_ligne(self, l) -> QListWidgetItem:
+        id_ = l["article"]["id"]
+        it = QListWidgetItem()
+        it.setData(Qt.UserRole, id_)
+        w = LigneWidget(l, id_, lambda i: self._changer(i, -1), lambda i: self._changer(i, +1), self._retirer)
+        it.setSizeHint(w.sizeHint())
+        self.panier_ui.addItem(it)
+        self.panier_ui.setItemWidget(it, w)
+        self._widgets[id_] = w
+        return it
+
+    def _ids_liste(self) -> list:
+        return [self.panier_ui.item(i).data(Qt.UserRole) for i in range(self.panier_ui.count())]
+
+    def _maj_panier(self, id_modifie=None):
+        """Met à jour le panier SUR PLACE : la ligne modifiée reste à l'écran et clignote
+        (vert = plus, rouge = moins) ; seules les lignes ajoutées ou retirées sont créées ou supprimées."""
+        lignes = self.panier.lignes()
+        ids = [l["article"]["id"] for l in lignes]
+        for i in reversed(range(self.panier_ui.count())):  # lignes retirées
+            it = self.panier_ui.item(i)
+            if it.data(Qt.UserRole) not in ids:
+                self._widgets.pop(it.data(Qt.UserRole), None)
+                self.panier_ui.removeItemWidget(it)
+                self.panier_ui.takeItem(i)
+        for l in lignes:  # lignes ajoutées (clignotent en vert)
+            if l["article"]["id"] not in self._widgets:
+                self._creer_ligne(l)
+                self._widgets[l["article"]["id"]].clignoter(True)
+        if self._ids_liste() != ids:  # ordre différent : reconstruction complète par sécurité
+            self.panier_ui.clear()
+            self._widgets.clear()
+            for l in lignes:
+                self._creer_ligne(l)
+        else:
+            for l in lignes:
+                self._widgets[l["article"]["id"]].maj(l)
+        if id_modifie in self._widgets:  # la ligne touchée devient la ligne courante et reste visible
+            for i in range(self.panier_ui.count()):
+                it = self.panier_ui.item(i)
+                if it.data(Qt.UserRole) == id_modifie:
+                    self.panier_ui.setCurrentItem(it)
+                    self.panier_ui.scrollToItem(it)
+                    break
         n = self.panier.nb_articles
         self.lbl_nb.setText(f"{n} article{'s' if n > 1 else ''} dans le panier" if n else "Le panier est vide")
-        self.lbl_total.setText(format_fcfa(self.panier.total))
+        animer_valeur(self.lbl_total, self._total_affiche, self.panier.total,
+                      lambda v: self.lbl_total.setText(format_fcfa(v)), 280, "total")
+        self._total_affiche = self.panier.total
         self.b_valider.setEnabled(not self.panier.est_vide)
         self.b_vider.setEnabled(not self.panier.est_vide)
 
@@ -371,7 +490,7 @@ class PageCaisse(QWidget):
             self._message("")
         except ErreurPanier as e:
             self._message(str(e))
-        self._maj_panier()
+        self._maj_panier(id_)
 
     def _retirer(self, id_):
         self.panier.retirer(id_)

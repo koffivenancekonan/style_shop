@@ -4,6 +4,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, 
                                QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 from database.connexion import ErreurBaseDeDonnees
 from services import articles, auth, parametres
+from ui.animations import BoutonAnime, animations_actives, definir_animations
 from ui.theme import charger_preference, enregistrer_preference
 from ui.widgets import ChampForm
 
@@ -21,7 +22,7 @@ def _carte(titre: str) -> tuple[QFrame, QVBoxLayout]:
 
 
 def _bouton(libelle: str, action) -> QPushButton:
-    b = QPushButton(libelle)
+    b = BoutonAnime(libelle)
     b.setProperty("role", "accent")
     b.setCursor(Qt.PointingHandCursor)
     b.setAccessibleName(libelle)
@@ -69,7 +70,7 @@ class PageParametres(QScrollArea):
         self.groupe.setExclusive(True)
         actuel = charger_preference()
         for libelle, cle in (("Thème clair", "clair"), ("Thème sombre", "sombre")):
-            b = QPushButton(libelle)
+            b = BoutonAnime(libelle)
             b.setProperty("chip", True)
             b.setCheckable(True)
             b.setChecked(cle == actuel)
@@ -85,6 +86,26 @@ class PageParametres(QScrollArea):
         aide.setWordWrap(True)
         v2.addWidget(aide)
         v2.addWidget(_bouton("Appliquer l'apparence", self._appliquer_theme), 0, Qt.AlignLeft)
+        ligne_anim = QHBoxLayout()
+        self.groupe_anim = QButtonGroup(self)
+        self.groupe_anim.setExclusive(True)
+        for libelle, valeur in (("Animations activées", True), ("Animations désactivées", False)):
+            b = BoutonAnime(libelle)
+            b.setProperty("chip", True)
+            b.setCheckable(True)
+            b.setChecked(valeur == animations_actives())
+            b.setProperty("valeur", valeur)
+            b.setAccessibleName(libelle)
+            self.groupe_anim.addButton(b)
+            ligne_anim.addWidget(b)
+        ligne_anim.addStretch(1)
+        self.groupe_anim.buttonClicked.connect(lambda b: definir_animations(bool(b.property("valeur"))))
+        v2.addSpacing(8)
+        v2.addLayout(ligne_anim)
+        aide_anim = QLabel("Désactivez les animations si l'ordinateur est lent ou si les mouvements vous gênent. Effet immédiat.")
+        aide_anim.setProperty("role", "aide")
+        aide_anim.setWordWrap(True)
+        v2.addWidget(aide_anim)
         lay.addWidget(c2)
 
         # --- Mon mot de passe ---

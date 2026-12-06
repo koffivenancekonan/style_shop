@@ -1,0 +1,6 @@
+Polices (facultatif, recommandé) : Rubik (titres) et Nunito Sans (texte).
+1. Télécharger "Rubik" et "Nunito Sans" sur fonts.google.com (bouton "Download family").
+2. Copier les fichiers .ttf (par exemple Rubik-Regular.ttf, Rubik-SemiBold.ttf, NunitoSans-Regular.ttf,
+   NunitoSans-Bold.ttf) dans ce dossier.
+3. Relancer l'application. Sans ces fichiers, Segoe UI est utilisée.
+Avant de créer l'exécutable, mettre les .ttf ici : ils seront embarqués (l'application marche sans internet).

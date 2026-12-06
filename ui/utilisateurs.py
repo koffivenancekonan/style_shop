@@ -6,6 +6,7 @@ from database.connexion import ErreurBaseDeDonnees
 from services import utilisateurs
 from services.articles import ErreurValidation
 from services.auth import AccesRefuse
+from ui.animations import BoutonAnime
 from ui.icons import icone
 from ui.tables import creer_table, texte
 from ui.theme import jetons
@@ -13,7 +14,7 @@ from ui.widgets import ChampForm, confirmer
 
 
 def _bouton(libelle, ico, couleur, action, role=None):
-    b = QPushButton(" " + libelle)
+    b = BoutonAnime(" " + libelle)
     b.setIcon(icone(ico, couleur, 18))
     b.setCursor(Qt.PointingHandCursor)
     b.setAccessibleName(libelle)
@@ -54,17 +55,17 @@ class DialogUtilisateur(QDialog):
             self.champs["mdp"] = ChampForm("Mot de passe temporaire", self.mdp,
                 aide="Communiquez-le au gestionnaire : il devra le changer à sa première connexion.")
             lay.addLayout(self.champs["mdp"])
-            gen = QPushButton("Générer un autre mot de passe")
+            gen = BoutonAnime("Générer un autre mot de passe")
             gen.setCursor(Qt.PointingHandCursor)
             gen.setAccessibleName("Générer un autre mot de passe")
             gen.clicked.connect(lambda: self.mdp.setText(utilisateurs.generer_mdp_temporaire()))
             lay.addWidget(gen)
-        annuler = QPushButton("Annuler")
+        annuler = BoutonAnime("Annuler")
         annuler.setCursor(Qt.PointingHandCursor)
         annuler.setAccessibleName("Annuler")
         annuler.clicked.connect(self.reject)
         libelle_ok = {"creer": "Créer le compte", "modifier": "Enregistrer", "mdp": "Réinitialiser le mot de passe"}[mode]
-        ok = QPushButton(libelle_ok)
+        ok = BoutonAnime(libelle_ok)
         ok.setProperty("role", "accent")
         ok.setCursor(Qt.PointingHandCursor)
         ok.setAccessibleName(libelle_ok)

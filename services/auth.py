@@ -2,6 +2,7 @@
 import functools
 import secrets
 import bcrypt
+from config.settings import admin_disponible
 from database.connexion import ouvrir, ErreurBaseDeDonnees, traduire_erreur
 from models.utilisateur import Utilisateur
 
@@ -57,6 +58,8 @@ def authentifier(nom: str, mot_de_passe: str) -> Utilisateur:
     ok = verifier(mot_de_passe, hash_stocke)
     if not ligne or not ok or not ligne["actif"]:
         raise ErreurAuthentification("Identifiant ou mot de passe incorrect.")
+    if ligne["role"] == "admin" and not admin_disponible():
+        raise ErreurAuthentification("Ce poste est réservé aux ventes : connectez-vous avec un compte gestionnaire.")
     return Utilisateur(ligne["id"], ligne["nom_utilisateur"], ligne["role"],
                        bool(ligne["doit_changer_mdp"]), ligne["mot_de_passe_hash"])
 

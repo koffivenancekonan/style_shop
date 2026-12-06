@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QLabel, QLi
 from database.connexion import ErreurBaseDeDonnees
 from services import articles
 from services.auth import AccesRefuse
+from ui.animations import BoutonAnime
 from ui.form_article import DialogArticle
 from ui.icons import icone
 from ui.tables import NumItem, alerte_stock, creer_table, texte
@@ -17,7 +18,7 @@ COLONNES = ["Article", "Catégorie", "Taille / couleur", "Achat (FCFA)", "Vente 
 
 
 def _bouton(texte_b, nom_icone, couleur, action, role=None):
-    b = QPushButton(" " + texte_b)
+    b = BoutonAnime(" " + texte_b)
     b.setIcon(icone(nom_icone, couleur, 18))
     b.setCursor(Qt.PointingHandCursor)
     b.setAccessibleName(texte_b)

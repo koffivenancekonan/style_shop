@@ -10,6 +10,12 @@ RACINE = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(
 load_dotenv(RACINE / ".env")
 
 
+def chemin_ressource(relatif: str) -> Path:
+    """Chemin d'une ressource embarquée (polices, icônes) : fonctionne en développement et dans l'exécutable."""
+    base = Path(getattr(sys, "_MEIPASS", RACINE))
+    return base / relatif
+
+
 @dataclass(frozen=True)
 class ProfilBD:
     utilisateur: str
@@ -21,13 +27,13 @@ class Config:
     hote: str
     port: int
     base: str
-    admin: ProfilBD
+    admin: ProfilBD | None  # absent sur un poste réservé aux ventes
     vendeur: ProfilBD
 
 
 def charger_config() -> Config:
     """Construit la configuration ; lève une erreur claire si le .env est incomplet."""
-    requis = ["DB_ADMIN_USER", "DB_ADMIN_PASSWORD", "DB_VENDEUR_USER", "DB_VENDEUR_PASSWORD"]
+    requis = ["DB_VENDEUR_USER", "DB_VENDEUR_PASSWORD"]
     manquants = [k for k in requis if not os.getenv(k)]
     if manquants:
         raise RuntimeError("Fichier .env incomplet ou absent. Variables manquantes : " + ", ".join(manquants))
@@ -35,6 +41,12 @@ def charger_config() -> Config:
         hote=os.getenv("DB_HOST", "127.0.0.1"),
         port=int(os.getenv("DB_PORT", "3306")),
         base=os.getenv("DB_NAME", "style_shop_db"),
-        admin=ProfilBD(os.environ["DB_ADMIN_USER"], os.environ["DB_ADMIN_PASSWORD"]),
+        admin=(ProfilBD(os.environ["DB_ADMIN_USER"], os.environ["DB_ADMIN_PASSWORD"])
+               if os.getenv("DB_ADMIN_USER") and os.getenv("DB_ADMIN_PASSWORD") else None),
         vendeur=ProfilBD(os.environ["DB_VENDEUR_USER"], os.environ["DB_VENDEUR_PASSWORD"]),
     )
+
+
+def admin_disponible() -> bool:
+    """False sur un poste vendeur : le .env ne contient pas les identifiants administrateur."""
+    return charger_config().admin is not None

@@ -1,5 +1,5 @@
 """Module 3 : tableau de bord (administrateur uniquement)."""
-from PySide6.QtCore import QDate, QTimer, Qt
+from PySide6.QtCore import QDate, QEvent, QTimer, Qt, QVariantAnimation
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QDateEdit, QFrame, QHBoxLayout, QLabel, QMessageBox,
                                QPushButton, QStackedWidget, QTabWidget, QToolTip, QVBoxLayout, QWidget)
@@ -8,6 +8,7 @@ from matplotlib.figure import Figure
 from database.connexion import ErreurBaseDeDonnees
 from services import rapports
 from services.auth import AccesRefuse
+from ui.animations import BoutonAnime, animer_valeur, ombre
 from ui.graphiques import tracer_benefices, tracer_stock
 from ui.icons import icone
 from ui.tables import NumItem, creer_table, texte
@@ -19,10 +20,16 @@ DEFAUT_JOURS = {"jour": 13, "semaine": 83, "mois": 364, "annee": 1824}  # durée
 
 
 class Carte(QFrame):
-    """Carte de synthèse : titre, grande valeur, précision."""
+    """Carte de synthèse : titre, grande valeur (compteur animé), précision, ombre qui s'amplifie au survol."""
     def __init__(self, titre: str):
         super().__init__()
         self.setProperty("carte", True)
+        self.setAttribute(Qt.WA_Hover, True)
+        self._ombre = ombre(self, 20, 5, 40)
+        self._a_ombre = QVariantAnimation(self)
+        self._a_ombre.setDuration(180)
+        self._a_ombre.valueChanged.connect(lambda v: (self._ombre.setBlurRadius(float(v)), self._ombre.setOffset(0, float(v) / 4)))
+        self._n = 0
         v = QVBoxLayout(self)
         v.setContentsMargins(16, 12, 16, 12)
         v.setSpacing(2)
@@ -41,9 +48,18 @@ class Carte(QFrame):
         v.addLayout(ligne)
         v.addWidget(self.sous)
 
-    def definir(self, valeur: str, sous: str = "", alerte: bool = False):
+    def event(self, e):
+        if e.type() in (QEvent.HoverEnter, QEvent.HoverLeave):
+            self._a_ombre.stop()
+            self._a_ombre.setStartValue(self._ombre.blurRadius())
+            self._a_ombre.setEndValue(34.0 if e.type() == QEvent.HoverEnter else 20.0)
+            self._a_ombre.start()
+        return super().event(e)
+
+    def definir_nombre(self, n: int, formatteur, sous: str = "", alerte: bool = False):
         t = jetons()
-        self.valeur.setText(valeur)
+        animer_valeur(self, self._n, n, lambda v: self.valeur.setText(formatteur(v)), 700, "n")
+        self._n = n
         self.sous.setText(sous)
         self.ico.setVisible(alerte)  # alerte = icône + texte, jamais la couleur seule
         if alerte:
@@ -109,7 +125,7 @@ class PageDashboard(QWidget):
         self.groupe = QButtonGroup(self)
         self.groupe.setExclusive(True)
         for libelle, cle in GRANS:
-            b = QPushButton(libelle)
+            b = BoutonAnime(libelle)
             b.setProperty("chip", True)
             b.setCheckable(True)
             b.setChecked(cle == "jour")
@@ -236,11 +252,11 @@ class PageDashboard(QWidget):
             self._maj_benefices(rows)
 
     def _maj_cartes(self, c: dict):
-        self.c_ca.definir(format_fcfa(c["ca_jour"]))
-        self.c_benef.definir(format_fcfa(c["benefice_jour"]))
-        self.c_stock.definir(f"{nombre(c['pieces'])} pièces", f"{c['references']} références")
+        self.c_ca.definir_nombre(c["ca_jour"], format_fcfa)
+        self.c_benef.definir_nombre(c["benefice_jour"], format_fcfa)
+        self.c_stock.definir_nombre(c["pieces"], lambda v: f"{nombre(v)} pièces", f"{c['references']} références")
         n = c["alertes"]
-        self.c_alerte.definir(str(n), "stock faible ou épuisé" if n else "aucune alerte", alerte=n > 0)
+        self.c_alerte.definir_nombre(n, str, "stock faible ou épuisé" if n else "aucune alerte", alerte=n > 0)
 
     def _maj_benefices(self, rows: list[dict]):
         t = jetons()

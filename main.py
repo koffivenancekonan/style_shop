@@ -2,9 +2,10 @@
 import sys
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication, QMessageBox
-from config.settings import RACINE
+from config.settings import admin_disponible, chemin_ressource
 from database.connexion import ErreurBaseDeDonnees, verifier_mysql
 from services import auth
+from ui.animations import installer_animations
 from ui.fenetre_principale import FenetrePrincipale
 from ui.login import ChangerMdpDialog, LoginDialog
 from ui.theme import charger_preference, definir_theme, generer_qss
@@ -12,7 +13,7 @@ from ui.theme import charger_preference, definir_theme, generer_qss
 
 def charger_polices():
     """Charge les polices embarquées (Rubik, Nunito Sans) : fonctionne sans internet."""
-    for ttf in (RACINE / "assets" / "fonts").glob("*.ttf"):
+    for ttf in chemin_ressource("assets/fonts").glob("*.ttf"):
         QFontDatabase.addApplicationFont(str(ttf))
 
 
@@ -25,9 +26,10 @@ def main() -> int:
     app = QApplication(sys.argv)
     charger_polices()
     appliquer_theme(app)
+    installer_animations(app)
     try:
         verifier_mysql()
-        temporaire = auth.creer_admin_defaut()
+        temporaire = auth.creer_admin_defaut() if admin_disponible() else None
     except (ErreurBaseDeDonnees, RuntimeError) as e:
         QMessageBox.critical(None, "Démarrage impossible", str(e))
         return 1

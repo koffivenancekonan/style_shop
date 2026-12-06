@@ -27,6 +27,8 @@ def ouvrir(profil: str):
     """Ouvre une connexion. profil = 'admin' (tous droits) ou 'vendeur' (droits restreints)."""
     cfg = charger_config()
     p = cfg.admin if profil == "admin" else cfg.vendeur
+    if p is None:
+        raise ErreurBaseDeDonnees("Ce poste n'a pas accès aux fonctions d'administration (identifiants absents du fichier .env).")
     try:
         return mysql.connector.connect(
             host=cfg.hote, port=cfg.port, database=cfg.base,

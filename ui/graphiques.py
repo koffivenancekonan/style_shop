@@ -36,7 +36,7 @@ def tracer_benefices(fig, rows: list[dict], gran: str, t: dict) -> list[str]:
     be = [r["benefice"] for r in rows]
     b1 = ax.bar([x - w / 2 for x in xs], ca, w, label="Chiffre d'affaires", color=t["texte2"],
                 hatch="//", edgecolor=t["carte"], linewidth=0)
-    b2 = ax.bar([x + w / 2 for x in xs], be, w, label="Bénéfice net", color=t["accent"])
+    b2 = ax.bar([x + w / 2 for x in xs], be, w, label="Bénéfice net", color=t["accent_fort"])
     if n <= 5:  # étiquettes de valeurs (au-delà : info-bulles au survol)
         ax.bar_label(b1, labels=[nombre(v) for v in ca], fontsize=7, padding=2, color=t["texte"])
         ax.bar_label(b2, labels=[nombre(v) for v in be], fontsize=7, padding=2, color=t["texte"])
@@ -53,7 +53,7 @@ def tracer_stock(fig, rows: list[dict], t: dict) -> list[str]:
     fig.set_facecolor(t["carte"])
     ax = fig.add_subplot(111)
     vals = [r["valeur"] for r in rows]
-    barres = ax.bar(range(len(rows)), vals, 0.6, color=t["accent"], label="Valeur du stock (prix d'achat × quantité)")
+    barres = ax.bar(range(len(rows)), vals, 0.6, color=t["accent_fort"], label="Valeur du stock (prix d'achat × quantité)")
     if len(rows) <= 6:
         ax.bar_label(barres, labels=[nombre(v) for v in vals], fontsize=7, padding=2, color=t["texte"])
     _xticks(ax, [r["categorie"] for r in rows], t)

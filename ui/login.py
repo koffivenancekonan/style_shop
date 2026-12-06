@@ -1,10 +1,13 @@
-"""Écran de connexion et changement de mot de passe obligatoire."""
+"""Écran de connexion (panneau de marque animé) et changement de mot de passe obligatoire."""
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit,
-                               QMessageBox, QPushButton, QStyle, QVBoxLayout)
+from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QVBoxLayout)
 from database.connexion import ErreurBaseDeDonnees
 from services import auth
+from ui.animations import BoutonAnime
+from ui.icons import icone
+from ui.marque import PanneauMarque
+from ui.theme import jetons
 
 MAX_ESSAIS = 5
 PAUSE_SECONDES = 30
@@ -30,7 +33,7 @@ class _ChampAvecErreur(QVBoxLayout):
             self.addWidget(a)
         ligne = QHBoxLayout()
         self.icone = QLabel()
-        self.icone.setPixmap(parent.style().standardIcon(QStyle.SP_MessageBoxCritical).pixmap(16, 16))
+        self.icone.setPixmap(icone("erreur", jetons()["danger"], 16).pixmap(16, 16))
         self.message = QLabel()
         self.message.setProperty("role", "erreur")
         self.message.setWordWrap(True)
@@ -57,10 +60,10 @@ class _ChampAvecErreur(QVBoxLayout):
         self.champ.style().polish(self.champ)
 
 
-def _bouton_accent(texte: str, action) -> QPushButton:
-    b = QPushButton(texte)
+def _bouton_accent(texte: str, action) -> BoutonAnime:
+    b = BoutonAnime(texte)
     b.setProperty("role", "accent")
-    b.setCursor(Qt.PointingHandCursor)
+    b.setMinimumHeight(48)
     b.setAccessibleName(texte)
     b.setDefault(True)
     b.clicked.connect(action)
@@ -71,24 +74,32 @@ class LoginDialog(QDialog):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("STYLE SHOP PORT-BOUËT : Connexion")
-        self.setMinimumWidth(420)
+        self.setMinimumSize(820, 520)
         self.utilisateur = None
         self._echecs = 0
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(32, 32, 32, 32)
+        racine = QHBoxLayout(self)
+        racine.setContentsMargins(0, 0, 0, 0)
+        racine.setSpacing(0)
+        racine.addWidget(PanneauMarque(), 1)
+        lay = QVBoxLayout()
+        lay.setContentsMargins(48, 32, 48, 32)
         lay.setSpacing(12)
-        titre = QLabel("STYLE SHOP PORT-BOUËT")
+        lay.addStretch(1)
+        titre = QLabel("Bon retour")
         titre.setProperty("role", "titre")
-        sous = QLabel("Connectez-vous pour continuer")
+        sous = QLabel("Connectez-vous pour ouvrir la boutique.")
         sous.setProperty("role", "aide")
         lay.addWidget(titre)
         lay.addWidget(sous)
+        lay.addSpacing(8)
         self.f_nom = _ChampAvecErreur(self, "Identifiant")
         self.f_mdp = _ChampAvecErreur(self, "Mot de passe", mot_de_passe=True)
         lay.addLayout(self.f_nom)
         lay.addLayout(self.f_mdp)
         self.bouton = _bouton_accent("Se connecter", self._valider)
         lay.addWidget(self.bouton)
+        lay.addStretch(1)
+        racine.addLayout(lay, 1)
         self.f_nom.champ.setFocus()
         self.f_nom.champ.returnPressed.connect(self.f_mdp.champ.setFocus)
         self.f_mdp.champ.returnPressed.connect(self._valider)
@@ -141,7 +152,7 @@ class ChangerMdpDialog(QDialog):
     def __init__(self, utilisateur):
         super().__init__()
         self.setWindowTitle("Changement de mot de passe obligatoire")
-        self.setMinimumWidth(440)
+        self.setMinimumWidth(460)
         self.utilisateur = utilisateur
         lay = QVBoxLayout(self)
         lay.setContentsMargins(32, 32, 32, 32)

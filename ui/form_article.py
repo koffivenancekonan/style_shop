@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QGridLayout, QH
 from database.connexion import ErreurBaseDeDonnees
 from services import articles
 from services.auth import AccesRefuse
+from ui.animations import BoutonAnime
 from ui.icons import icone
 from ui.theme import jetons
 from ui.widgets import ChampForm
@@ -99,11 +100,11 @@ class DialogArticle(QDialog):
         g.addLayout(boite, 5, 2)
         g.addLayout(avert, 6, 0, 1, 3)
 
-        annuler = QPushButton("Annuler")
+        annuler = BoutonAnime("Annuler")
         annuler.setCursor(Qt.PointingHandCursor)
         annuler.setAccessibleName("Annuler")
         annuler.clicked.connect(self.reject)
-        self.ok = QPushButton("Enregistrer l'article")
+        self.ok = BoutonAnime("Enregistrer l'article")
         self.ok.setProperty("role", "accent")
         self.ok.setCursor(Qt.PointingHandCursor)
         self.ok.setAccessibleName("Enregistrer l'article")
